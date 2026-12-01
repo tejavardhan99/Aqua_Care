@@ -15,6 +15,7 @@ from app.engine.rule_engine import evaluate_readings
 from app.engine.deduplicator import alert_manager
 from app.storage.db import telemetry_store
 from app.config import settings
+from app.history import build_snapshot, normalize_pond_id, submit_save_reading
 
 logger = logging.getLogger("aquacare.mqtt")
 
@@ -168,11 +169,17 @@ class MqttService:
             is_simulation=False
         )
 
+        # 2b. Persist reading snapshot off the MQTT callback thread (throttled every 60s or on risk change)
+        pond_id = normalize_pond_id(d.get("pond", "pond01"))
+        snapshot = build_snapshot(record)
+        submit_save_reading(pond_id=pond_id, data=record, evaluation=evaluation)
+
         # 3. Process alert generation with cooldown and deduplication
         new_alerts = alert_manager.process_evaluation(
             evaluation=evaluation,
             pond_id="pond-01",
-            user_id="user-default"
+            user_id="user-default",
+            snapshot=snapshot,
         )
 
         # 4. Connection status

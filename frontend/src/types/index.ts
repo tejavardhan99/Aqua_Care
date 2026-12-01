@@ -105,6 +105,66 @@ export interface AlertItem {
   is_simulation: boolean;
 }
 
+export interface HistoryReading {
+  id: number;
+  pond_id: string;
+  ts: string;
+  temperature: number | null;
+  do: number | null;
+  ph: number | null;
+  ammonia: number | null;
+  nitrate: number | null;
+  turbidity: number | null;
+  water_level: number | null;
+  aerator: boolean | null;
+  water_pump: boolean | null;
+  feeder_pump: boolean | null;
+  dosing_pump: boolean | null;
+  alarm: boolean | null;
+  data_ok: boolean | null;
+  uptime_s: number | null;
+  overall_risk: RiskLevel | string | null;
+  causes: RuleCause[];
+  summary_message: string | null;
+}
+
+export interface HourlyAveragePoint {
+  hour: string;
+  temperature: number | null;
+  do: number | null;
+  ph: number | null;
+  ammonia: number | null;
+  nitrate: number | null;
+  turbidity: number | null;
+  water_level: number | null;
+  reading_count: number;
+}
+
+export interface HistoryAlertEvent {
+  id: number;
+  pond_id: string;
+  rule_id: string;
+  severity: AlertSeverityType | string;
+  peak_severity: AlertSeverityType | string;
+  parameters_involved: string[];
+  snapshot: Record<string, any>;
+  peak_snapshot: Record<string, any>;
+  recommended_actions: Array<Record<string, any> | string>;
+  message: string;
+  started_at: string;
+  resolved_at: string | null;
+  duration_seconds: number | null;
+}
+
+export interface HistoryAlertsSummary {
+  days: number;
+  total_events: number;
+  open_events: number;
+  by_rule_id: Record<string, number>;
+  by_parameter: Record<string, number>;
+  total_critical_seconds: number;
+}
+
 export interface ConnectionInfo {
   status: ConnectionStatusType;
   last_seen: string | null;
@@ -157,4 +217,3 @@ export interface User {
   role: 'admin' | 'operator';
   pond_ids: string[];
 }
-

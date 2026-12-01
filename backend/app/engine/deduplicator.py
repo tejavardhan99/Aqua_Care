@@ -1,10 +1,16 @@
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
 from app.models.alerts import AlertItem, AlertSeverity
 from app.models.rules import RuleCause, RuleEvaluationResult
 from app.config import settings
+from app.history import (
+    ensure_utc,
+    extract_parameters_involved,
+    submit_open_alert,
+    submit_resolve_alert,
+)
 
 class ActiveCondition:
     def __init__(self, rule_id: str, severity: AlertSeverity, last_alert_time: datetime, alert_id: str):
@@ -34,7 +40,8 @@ class AlertDeduplicator:
         self,
         evaluation: RuleEvaluationResult,
         pond_id: str = "pond-01",
-        user_id: str = "user-default"
+        user_id: str = "user-default",
+        snapshot: Optional[Dict[str, Any]] = None,
     ) -> List[AlertItem]:
         """
         Processes evaluation causes. Returns newly created real alerts.
@@ -74,14 +81,17 @@ class AlertDeduplicator:
             key = (pond_id, rule_id)
             
             should_emit = False
+            is_new_or_escalated = False
             condition = self._active_conditions.get(key)
 
             if condition is None:
                 # First time this condition has fired
                 should_emit = True
+                is_new_or_escalated = True
             elif condition.severity != cause.severity:
                 # Condition severity changed (e.g., escalated to CRITICAL)
                 should_emit = True
+                is_new_or_escalated = True
             elif (now - condition.last_alert_time).total_seconds() >= self.cooldown_seconds:
                 # Cooldown period expired, re-alerting continuing issue
                 should_emit = True
@@ -112,6 +122,26 @@ class AlertDeduplicator:
                     alert_id=alert.id
                 )
 
+                if is_new_or_escalated:
+                    event_snapshot = snapshot if snapshot is not None else {
+                        c.parameter: c.measured_value for c in evaluation.causes
+                    }
+                    matching_actions = [
+                        a.model_dump() if hasattr(a, "model_dump") else a.dict()
+                        for a in evaluation.recommended_actions
+                        if a.trigger_cause == cause.parameter
+                    ]
+                    submit_open_alert(
+                        pond_id=pond_id,
+                        rule_id=rule_id,
+                        severity=cause.severity,
+                        parameters_involved=extract_parameters_involved(cause.parameter),
+                        snapshot=event_snapshot,
+                        recommended_actions=matching_actions,
+                        message=cause.description,
+                        started_at=ensure_utc(now),
+                    )
+
         # Clear resolved conditions that are no longer triggering
         keys_to_clear = [
             k for k in self._active_conditions.keys()
@@ -119,6 +149,11 @@ class AlertDeduplicator:
         ]
         for k in keys_to_clear:
             del self._active_conditions[k]
+            submit_resolve_alert(
+                pond_id=k[0],
+                rule_id=k[1],
+                resolved_at=ensure_utc(now),
+            )
 
         return new_alerts
 

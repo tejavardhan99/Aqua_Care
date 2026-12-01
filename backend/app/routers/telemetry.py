@@ -8,6 +8,7 @@ from app.engine.rule_engine import evaluate_readings
 from app.engine.deduplicator import alert_manager
 from app.storage.db import telemetry_store
 from app.config import settings
+from app.history import build_snapshot, normalize_pond_id, submit_save_reading
 
 router = APIRouter(prefix="/api/telemetry", tags=["Telemetry"])
 
@@ -50,7 +51,7 @@ async def ingest_telemetry(
     """
     # 1. Store reading
     record = telemetry_store.add_reading(payload)
-    
+
     # 2. Evaluate using single source of truth rule engine
     evaluation = evaluate_readings(
         temperature=record.temperature,
@@ -61,30 +62,36 @@ async def ingest_telemetry(
         water_level=record.water_level,
         is_simulation=False
     )
-    
+
+    # 2b. Persist reading snapshot off the event loop
+    pond_id = normalize_pond_id(record.device_id)
+    snapshot = build_snapshot(record)
+    submit_save_reading(pond_id=pond_id, data=record, evaluation=evaluation)
+
     # 3. Process alert generation with cooldown and deduplication
     new_alerts = alert_manager.process_evaluation(
         evaluation=evaluation,
         pond_id="pond-01",
-        user_id="user-default"
+        user_id="user-default",
+        snapshot=snapshot,
     )
-    
+
     # 4. Connection status
     conn_status = telemetry_store.get_connection_status()
-    
+
     response_data = {
         "record": record.dict(),
         "evaluation": evaluation.dict(),
         "new_alerts_count": len(new_alerts),
         "connection": conn_status
     }
-    
+
     # Broadcast to live UI WebSocket subscribers
     await broadcast_telemetry({
         "type": "TELEMETRY_UPDATE",
         "data": response_data
     })
-    
+
     return response_data
 
 @router.post("/mqtt-sync", response_model=Dict[str, Any])
@@ -103,10 +110,15 @@ async def sync_mqtt_telemetry(payload: TelemetryPayload):
         water_level=record.water_level,
         is_simulation=False
     )
+    pond_id = normalize_pond_id(record.device_id)
+    snapshot = build_snapshot(record)
+    submit_save_reading(pond_id=pond_id, data=record, evaluation=evaluation)
+
     new_alerts = alert_manager.process_evaluation(
         evaluation=evaluation,
         pond_id="pond-01",
-        user_id="user-default"
+        user_id="user-default",
+        snapshot=snapshot,
     )
     conn_status = telemetry_store.get_connection_status()
     return {
@@ -175,4 +187,3 @@ async def websocket_telemetry_endpoint(websocket: WebSocket):
     except Exception:
         if websocket in active_connections:
             active_connections.remove(websocket)
-
