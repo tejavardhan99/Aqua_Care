@@ -16,6 +16,15 @@ frontend/node_modules/
 frontend/dist/
 dist/
 
+# Environment & local databases
+.env
+.env.*
+!.env.example
+backend/.env
+*.db
+*.sqlite
+*.sqlite3
+
 # Logs & temp
 *.log
 .DS_Store

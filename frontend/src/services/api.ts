@@ -5,6 +5,10 @@ import type {
   ConnectionInfo,
   ThresholdsConfig,
   User,
+  HistoryReading,
+  HourlyAveragePoint,
+  HistoryAlertEvent,
+  HistoryAlertsSummary,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://aqua-care-1-s5i8.onrender.com';
@@ -85,6 +89,28 @@ class ApiClient {
 
   async getTelemetryHistory(range: '1h' | '6h' | '24h' | 'all' = '24h'): Promise<TelemetryReading[]> {
     return this.request<TelemetryReading[]>(`/api/telemetry/history?range=${range}`);
+  }
+
+  // Persistent History Endpoints (PostgreSQL / SQLite)
+  async getHistoryReadings(pondId: string = 'pond01', hours: number = 24): Promise<HistoryReading[]> {
+    const query = new URLSearchParams({ pond_id: pondId, hours: String(hours) });
+    return this.request<HistoryReading[]>(`/api/history/readings?${query.toString()}`);
+  }
+
+  async getHistoryHourly(pondId: string = 'pond01', days: number = 30): Promise<HourlyAveragePoint[]> {
+    const query = new URLSearchParams({ pond_id: pondId, days: String(days) });
+    return this.request<HourlyAveragePoint[]>(`/api/history/hourly?${query.toString()}`);
+  }
+
+  async getHistoryAlerts(pondId: string = 'pond01', days: number = 7): Promise<HistoryAlertEvent[]> {
+    const query = new URLSearchParams({ pond_id: pondId, days: String(days) });
+    return this.request<HistoryAlertEvent[]>(`/api/history/alerts?${query.toString()}`);
+  }
+
+  async getHistoryAlertsSummary(days: number = 30, pondId?: string): Promise<HistoryAlertsSummary> {
+    const query = new URLSearchParams({ days: String(days) });
+    if (pondId) query.append('pond_id', pondId);
+    return this.request<HistoryAlertsSummary>(`/api/history/alerts/summary?${query.toString()}`);
   }
 
   async syncMqttTelemetry(payload: any): Promise<any> {
@@ -172,4 +198,3 @@ class ApiClient {
 }
 
 export const api = new ApiClient();
-
